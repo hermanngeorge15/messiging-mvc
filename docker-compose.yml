@@ -1,0 +1,179 @@
+services:
+
+  # ============================================================
+  # KAFKA (KRaft mode — no ZooKeeper)
+  # ============================================================
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    container_name: msg-kafka
+    ports:
+      - "19092:9092"
+      - "19093:9093"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:19092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: kafka-broker-api-versions --bootstrap-server localhost:9092
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: msg-kafka-ui
+    ports:
+      - "8090:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  # ============================================================
+  # RABBITMQ
+  # ============================================================
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: msg-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"     # Management UI
+      - "15692:15692"     # Prometheus metrics
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+      - ./rabbitmq-enabled-plugins:/etc/rabbitmq/enabled_plugins
+    healthcheck:
+      test: rabbitmq-diagnostics -q ping
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  # ============================================================
+  # ACTIVEMQ ARTEMIS
+  # ============================================================
+  artemis:
+    image: apache/activemq-artemis:2.33.0
+    container_name: msg-artemis
+    ports:
+      - "61616:61616"     # AMQP/OpenWire/CORE
+      - "8161:8161"       # Web console
+      - "5673:5672"       # AMQP (alternative port)
+    environment:
+      ARTEMIS_USER: admin
+      ARTEMIS_PASSWORD: admin
+      AMQ_EXTRA_ARGS: "--relax-jolokia"
+    volumes:
+      - artemis-data:/var/lib/artemis-instance
+    healthcheck:
+      test: curl -f http://localhost:8161 || exit 1
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  # ============================================================
+  # APACHE PULSAR
+  # ============================================================
+  pulsar:
+    image: apachepulsar/pulsar:3.2.4
+    container_name: msg-pulsar
+    ports:
+      - "6650:6650"       # Binary protocol
+      - "8085:8080"       # HTTP admin API (remapped to avoid conflict with spring app)
+    command: bin/pulsar standalone
+    volumes:
+      - pulsar-data:/pulsar/data
+    healthcheck:
+      test: bin/pulsar-admin brokers healthcheck
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  # ============================================================
+  # POSTGRESQL
+  # ============================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: msg-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: messaging_benchmark
+      POSTGRES_USER: benchmark
+      POSTGRES_PASSWORD: benchmark
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: pg_isready -U benchmark
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ============================================================
+  # REDIS
+  # ============================================================
+  redis:
+    image: redis:7-alpine
+    container_name: msg-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: redis-cli ping
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ============================================================
+  # MONITORING (Prometheus + Grafana)
+  # ============================================================
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: msg-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    depends_on:
+      - kafka
+      - rabbitmq
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: msg-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+volumes:
+  kafka-data:
+  rabbitmq-data:
+  artemis-data:
+  pulsar-data:
+  postgres-data:
+  redis-data:
+  grafana-data:

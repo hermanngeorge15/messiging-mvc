@@ -1,0 +1,43 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: messiging-mvc-producer
+
+  kafka:
+    bootstrap-servers: localhost:19092
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
+
+  artemis:
+    broker-url: tcp://localhost:61616
+    user: admin
+    password: admin
+
+  pulsar:
+    client:
+      service-url: pulsar://localhost:6650
+
+benchmark:
+  consumer-url: http://localhost:8081
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: always
