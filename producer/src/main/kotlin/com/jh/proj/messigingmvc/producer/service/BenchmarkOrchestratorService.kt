@@ -112,7 +112,7 @@ class BenchmarkOrchestratorService(
         val duration = System.currentTimeMillis() - startTime
         val throughput = if (duration > 0) actualMessageCount.toDouble() / (duration / 1000.0) else 0.0
 
-        return BenchmarkResult(
+        val result = BenchmarkResult(
             brokerType = brokerType.name,
             scenario = scenario,
             messageCount = actualMessageCount,
@@ -130,6 +130,19 @@ class BenchmarkOrchestratorService(
                 "consumerConsumedCount" to (status?.consumedCount ?: 0)
             )
         )
+
+        // Persist result to consumer's database
+        try {
+            restTemplate.postForObject(
+                "$consumerUrl/api/benchmark/results",
+                result,
+                BenchmarkResult::class.java
+            )
+        } catch (e: Exception) {
+            log.warn("Failed to persist benchmark result: {}", e.message)
+        }
+
+        return result
     }
 
     private fun resolveDestination(scenario: String, brokerType: BrokerType): Destination {
